@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MAARIF_INTEL//OS</title>
+    
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <style>
+        /* BASE THEME (DARK) */
+        :root { 
+          --bg: #000000; 
+          --text: #ffffff; 
+          --border: #ffffff; 
+          --accent: #333333;
+          --invert-filter: invert(0);
+        }
+
+        /* LIGHT THEME OVERRIDE */
+        .light-ui {
+          --bg: #ffffff;
+          --text: #000000;
+          --border: #000000;
+          --accent: #eeeeee;
+          --invert-filter: invert(1);
+        }
+
+        body, html { margin: 0; padding: 0; height: 100vh; background: var(--bg); font-family: 'Helvetica', sans-serif; overflow: hidden; transition: background 0.5s; }
+
+        /* MAP & OVERLAYS */
+        #map { position: absolute; width: 100%; height: 100%; z-index: 1; transition: filter 0.5s; background: #000; }
+        .sat-mode { filter: brightness(0.7) contrast(1.2); }
+        .light-mode { filter: brightness(1) contrast(1); }
+
+        .scanline { position: absolute; width: 100%; height: 100%; background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%); z-index: 2; background-size: 100% 4px; pointer-events: none; }
+
+        /* CROSSHAIR */
+        .ch-overlay { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 5; pointer-events: none; }
+        .ch-v { width: 1px; height: 40px; background: var(--border); opacity: 0.6; }
+        .ch-h { width: 40px; height: 1px; background: var(--border); opacity: 0.6; position: absolute; top: 20px; left: -20px; }
+
+        /* UI ELEMENTS */
+        #ui-layer { position: absolute; z-index: 10; width: 100%; height: 100%; pointer-events: none; color: var(--text); }
+        button, input { pointer-events: auto; font-family: monospace; transition: 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+
+        /* LOGO & HEADER */
+        .card-header { display: flex; align-items: center; gap: 15px; margin-bottom: 5px; }
+        #school-logo { width: 55px; height: 55px; border-radius: 50%; border: 1px solid var(--border); background: var(--bg); object-fit: cover; filter: var(--invert-filter); }
+        .spinning { animation: logo-spin 3s infinite linear; }
+        @keyframes logo-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        /* COMMAND BAR */
+        .command-bar { position: absolute; bottom: 50px; left: 50%; transform: translateX(-50%); width: 500px; }
+        .command-bar:focus-within { width: 650px; }
+        .input-wrap { background: var(--bg); border: 1px solid var(--border); padding: 18px; margin-bottom: 12px; }
+        input { background: none; border: none; color: var(--text); width: 100%; outline: none; text-align: center; font-size: 16px; letter-spacing: 2px; }
+
+        .btn-group { display: flex; gap: 8px; }
+        button { flex: 1; padding: 12px 5px; font-weight: bold; font-size: 10px; cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+        .prime-btn { background: var(--text) !important; color: var(--bg) !important; }
+        button:hover { transform: translateY(-3px); background: var(--accent); }
+
+        /* DATA CARD */
+        .solid-card { position: absolute; left: 40px; top: 100px; width: 350px; background: var(--bg); border: 1px solid var(--border); padding: 35px; box-shadow: 10px 10px 0px rgba(0,0,0,0.1); }
+        .divider { width: 40px; height: 2px; background: var(--text); margin: 15px 0 25px 0; }
+        .stat-grid { display: flex; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid var(--accent); padding-bottom: 15px; gap: 10px; }
+        .stat-item { font-size: 8px; color: var(--text); opacity: 0.6; font-weight: bold; flex: 1; text-align: center; }
+        .stat-item span { display: block; color: var(--text); font-size: 14px; margin-top: 5px; white-space: nowrap; opacity: 1; }
+
+        h2 { font-size: 20px; margin: 0; font-weight: 800; flex: 1; }
+        p { font-size: 12px; line-height: 1.6; color: var(--text); opacity: 0.7; margin: 20px 0; }
+        .close-btn { width: 100%; background: var(--accent) !important; color: var(--text) !important; border: 1px solid var(--border); padding: 12px; font-size: 10px; }
+
+        .top-nav { display: flex; justify-content: space-between; padding: 35px 50px; font-size: 13px; font-weight: bold; }
+        #coords { position: absolute; bottom: 50px; right: 50px; font-size: 11px; color: var(--text); border: 1px solid var(--border); padding: 8px 15px; background: var(--bg); }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="map"></div>
+    <div class="scanline"></div>
+
+    <div class="ch-overlay">
+      <div class="ch-v"></div>
+      <div class="ch-h"></div>
+    </div>
+
+    <div id="ui-layer">
+      <div class="top-nav">
+        <div class="logo">MAARIF_INTEL<span>//OS</span></div>
+        <div id="clock">00:00:00 UTC</div>
+      </div>
+
+      <div id="info-panel" class="hidden">
+        <div class="solid-card">
+          <div class="card-header">
+            <img id="school-logo" src="" alt="LOGO">
+            <h2 id="school-name">---</h2>
+          </div>
+          <div class="divider"></div>
+          <div class="stat-grid">
+            <div class="stat-item">STUDENTS <span id="student-count">0</span></div>
+            <div class="stat-item">TEACHERS <span id="teacher-count">0</span></div>
+            <div class="stat-item">AREA <span id="area-count">0</span></div>
+          </div>
+          <p id="school-desc">---</p>
+          <div class="footer-data">ZONE: <span id="school-sector">---</span></div>
+          <button class="close-btn" onclick="closePanel()">× DISCONNECT</button>
+        </div>
+      </div>
+
+      <div class="command-bar">
+        <div class="input-wrap">
+          <input type="text" id="target" placeholder="SEARCH: PARIS, SEBETA, CMC, YEKA..." autocomplete="off">
+        </div>
+        <div class="btn-group">
+          <button class="prime-btn" onclick="startRecon()">EXECUTE_RECON</button>
+          <button class="sec-btn" onclick="toggleFleet()">FLEET_SYNC</button>
+          <button class="sec-btn" id="view-btn" onclick="toggleView()">VIEW: SATELLITE</button>
+          <button class="sec-btn" id="label-btn" onclick="toggleLabels()">LABELS: ON</button>
+        </div>
+      </div>
+
+      <div id="coords">00.0000 // 00.0000</div>
+    </div>
+
+    <script>
+      const schoolData = {
+        sebeta: { 
+          name: "MAARIF_SEBETA", sector: "OROMIA", 
+          desc: "Strategic educational asset in Sebeta industrial corridor.",
+          coords: [8.9150, 38.6160], students: 850, teachers: 45, area: "24,500 m²",
+          logo: "https://api.dicebear.com/7.x/identicon/svg?seed=sebeta&backgroundColor=ffffff"
+        },
+        cmc: { 
+          name: "MAARIF_CMC", sector: "LEMI_KURA", 
+          desc: "International headquarters. Features advanced digital labs.",
+          coords: [9.0118, 38.8252], students: 1200, teachers: 62, area: "18,200 m²",
+          logo: "https://api.dicebear.com/7.x/identicon/svg?seed=cmc&backgroundColor=ffffff"
+        },
+        yeka: { 
+          name: "MAARIF_YEKA", sector: "YEKA_DISTRICT", 
+          desc: "Elevated campus sector. Large-scale structural footprint with hillside integration.",
+          coords: [9.0350, 38.8200], students: 950, teachers: 55, area: "31,400 m²",
+          logo: "https://api.dicebear.com/7.x/identicon/svg?seed=yeka&backgroundColor=ffffff"
+        }
+      };
+
+      let map, satLayer, lightLayer, labelLayer, fleetIdx = 0;
+      let labelsActive = true, isSatellite = true;
+
+      function boot() {
+        map = L.map('map', { zoomControl: false, attributionControl: false }).setView([9.01, 38.74], 12);
+        
+        satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}');
+        lightLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png');
+        labelLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png');
+
+        satLayer.addTo(map);
+        labelLayer.addTo(map);
+        document.getElementById('map').className = 'sat-mode';
+
+        window.toggleView = function() {
+          const ui = document.body;
+          if (isSatellite) {
+            map.removeLayer(satLayer);
+            lightLayer.addTo(map);
+            document.getElementById('map').className = 'light-mode';
+            ui.classList.add('light-ui');
+            document.getElementById('view-btn').innerText = "VIEW: LIGHT";
+          } else {
+            map.removeLayer(lightLayer);
+            satLayer.addTo(map);
+            document.getElementById('map').className = 'sat-mode';
+            ui.classList.remove('light-ui');
+            document.getElementById('view-btn').innerText = "VIEW: SATELLITE";
+          }
+          if (labelsActive) labelLayer.bringToFront();
+          isSatellite = !isSatellite;
+        };
+
+        window.startRecon = async function() {
+          const query = document.getElementById('target').value.toLowerCase();
+          if(!query) return;
+
+          let found = Object.keys(schoolData).find(key => query.includes(key));
+          if (found) {
+            execute(schoolData[found]);
+          } else {
+            try {
+              const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}`);
+              const data = await res.json();
+              if (data.length > 0) {
+                execute({ 
+                  name: data[0].display_name.split(',')[0].toUpperCase(), 
+                  sector: "GLOBAL_ZONE", 
+                  desc: data[0].display_name, 
+                  coords: [data[0].lat, data[0].lon],
+                  students: "N/A", teachers: "N/A", area: "N/A",
+                  logo: "https://api.dicebear.com/7.x/identicon/svg?seed=global&backgroundColor=ffffff"
+                });
+              }
+            } catch(e) { console.error("Uplink failed"); }
+          }
+        };
+
+        window.toggleLabels = function() {
+          labelsActive ? map.removeLayer(labelLayer) : labelLayer.addTo(map);
+          labelsActive = !labelsActive;
+          document.getElementById('label-btn').innerText = labelsActive ? "LABELS: ON" : "LABELS: OFF";
+        };
+
+        window.toggleFleet = function() {
+          const keys = Object.keys(schoolData);
+          execute(schoolData[keys[fleetIdx]]);
+          fleetIdx = (fleetIdx + 1) % keys.length;
+        };
+
+        function execute(data) {
+          const logoEl = document.getElementById('school-logo');
+          logoEl.classList.add('spinning');
+          map.flyTo(data.coords, 17, { duration: 3 });
+          setTimeout(() => { logoEl.classList.remove('spinning'); }, 3000);
+          logoEl.src = data.logo;
+          document.getElementById('school-name').innerText = data.name;
+          document.getElementById('school-sector').innerText = data.sector;
+          document.getElementById('school-desc').innerText = data.desc;
+          document.getElementById('student-count').innerText = data.students;
+          document.getElementById('teacher-count').innerText = data.teachers;
+          document.getElementById('area-count').innerText = data.area;
+          document.getElementById('info-panel').classList.remove('hidden');
+        }
+
+        window.closePanel = () => document.getElementById('info-panel').classList.add('hidden');
+
+        map.on('move', () => {
+          const c = map.getCenter();
+          document.getElementById('coords').innerText = `${c.lat.toFixed(4)} // ${c.lng.toFixed(4)}`;
+        });
+
+        setInterval(() => {
+          document.getElementById('clock').innerText = new Date().toLocaleTimeString('en-GB') + " UTC";
+        }, 1000);
+      }
+
+      boot();
+    </script>
+</body>
+</html>
